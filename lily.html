@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lily Point Lines</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #000;
+      color: #fff;
+      font-family: sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+    }
+    canvas { max-width: 100%; max-height: 85vh; background: #000; }
+    label { font-size: 14px; opacity: 0.8; cursor: pointer; }
+    input { display: none; }
+  </style>
+</head>
+<body>
+  <canvas id="c" width="600" height="800"></canvas>
+  <label>
+    Use your own image (dark background works best)
+    <input type="file" id="file" accept="image/*">
+  </label>
+
+  <script>
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
+    const W = canvas.width, H = canvas.height;
+
+    // ---------- 1. Source image (drawn offscreen) ----------
+    const src = document.createElement("canvas");
+    src.width = W; src.height = H;
+    const sctx = src.getContext("2d", { willReadFrequently: true });
+
+    function drawLily(c, cx, cy, r, rot) {
+      for (let k = 0; k < 6; k++) {
+        c.save();
+        c.translate(cx, cy);
+        c.rotate(rot + (k * Math.PI) / 3);
+        const g = c.createLinearGradient(0, 0, 0, -r);
+        g.addColorStop(0, "#f5c542");
+        g.addColorStop(0.35, "#d0124e");
+        g.addColorStop(1, "#ff5a8c");
+        c.fillStyle = g;
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.bezierCurveTo(r * 0.38, -r * 0.2, r * 0.5, -r * 0.8, 0, -r);
+        c.bezierCurveTo(-r * 0.5, -r * 0.8, -r * 0.38, -r * 0.2, 0, 0);
+        c.fill();
+        c.strokeStyle = "#ffe27a";
+        c.lineWidth = 3;
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.lineTo(0, -r * 0.7);
+        c.stroke();
+        c.restore();
+      }
+      // stamens
+      c.strokeStyle = "#f5c542";
+      c.fillStyle = "#ff9d3c";
+      c.lineWidth = 2;
+      for (let k = 0; k < 6; k++) {
+        const a = rot + (k * Math.PI) / 3 + 0.3;
+        const x = cx + Math.cos(a) * r * 0.45;
+        const y = cy + Math.sin(a) * r * 0.45;
+        c.beginPath(); c.moveTo(cx, cy); c.lineTo(x, y); c.stroke();
+        c.beginPath(); c.arc(x, y, 5, 0, Math.PI * 2); c.fill();
+      }
+    }
+
+    function drawDefaultLily() {
+      sctx.clearRect(0, 0, W, H);
+      sctx.fillStyle = "#000";
+      sctx.fillRect(0, 0, W, H);
+      // stem
+      sctx.strokeStyle = "#2f7a3a";
+      sctx.lineWidth = 8;
+      sctx.beginPath();
+      sctx.moveTo(300, 780);
+      sctx.bezierCurveTo(290, 600, 320, 450, 300, 300);
+      sctx.stroke();
+      // bud
+      sctx.fillStyle = "#9bb53a";
+      sctx.beginPath();
+      sctx.ellipse(340, 120, 16, 48, 0.2, 0, Math.PI * 2);
+      sctx.fill();
+      // flowers
+      drawLily(sctx, 170, 230, 150, 0.2);
+      drawLily(sctx, 430, 300, 140, 0.6);
+      drawLily(sctx, 200, 540, 130, 1.0);
+    }
+
+    function drawUserImage(img) {
+      sctx.fillStyle = "#000";
+      sctx.fillRect(0, 0, W, H);
+      const s = Math.min(W / img.width, H / img.height);
+      const w = img.width * s, h = img.height * s;
+      sctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+    }
+
+    // ---------- 2. Turn bright pixels into points ----------
+    let points = [];
+
+    function buildPoints() {
+      const data = sctx.getImageData(0, 0, W, H).data;
+      points = [];
+      const step = 4;
+      for (let y = 0; y < H; y += step) {
+        for (let x = 0; x < W; x += step) {
+          const i = (y * W + x) * 4;
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          if (r + g + b > 90 && Math.random() < 0.75) {
+            const px = x + (Math.random() - 0.5) * step;
+            const py = y + (Math.random() - 0.5) * step;
+            points.push({
+              ox: px, oy: py, x: px, y: py,
+              phase: Math.random() * Math.PI * 2,
+              color: `${r},${g},${b}`
+            });
+          }
+        }
+      }
+    }
+
+    // ---------- 3. Animate: shimmer + mouse push + lines ----------
+    const mouse = { x: -999, y: -999 };
+    function setMouse(e) {
+      const rect = canvas.getBoundingClientRect();
+      const p = e.touches ? e.touches[0] : e;
+      mouse.x = ((p.clientX - rect.left) / rect.width) * W;
+      mouse.y = ((p.clientY - rect.top) / rect.height) * H;
+    }
+    canvas.addEventListener("mousemove", setMouse);
+    canvas.addEventListener("touchmove", setMouse, { passive: true });
+    canvas.addEventListener("mouseleave", () => { mouse.x = mouse.y = -999; });
+
+    const MAX_DIST = 9;
+
+    function frame(t) {
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, W, H);
+
+      // move points
+      for (const p of points) {
+        let tx = p.ox + Math.sin(t / 500 + p.phase) * 1.5;
+        let ty = p.oy + Math.cos(t / 600 + p.phase) * 1.5;
+        const dx = tx - mouse.x, dy = ty - mouse.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 70) {
+          const f = (70 - d) / 70;
+          tx += (dx / (d || 1)) * f * 25;
+          ty += (dy / (d || 1)) * f * 25;
+        }
+        p.x += (tx - p.x) * 0.15;
+        p.y += (ty - p.y) * 0.15;
+      }
+
+      // spatial grid so we only compare nearby points
+      const cols = Math.ceil(W / MAX_DIST) + 1;
+      const grid = new Map();
+      points.forEach((p, i) => {
+        const key = Math.floor(p.x / MAX_DIST) + Math.floor(p.y / MAX_DIST) * cols;
+        if (!grid.has(key)) grid.set(key, []);
+        grid.get(key).push(i);
+      });
+
+      ctx.lineWidth = 0.6;
+      points.forEach((p, i) => {
+        const cx = Math.floor(p.x / MAX_DIST), cy = Math.floor(p.y / MAX_DIST);
+        for (let gx = cx - 1; gx <= cx + 1; gx++) {
+          for (let gy = cy - 1; gy <= cy + 1; gy++) {
+            const cell = grid.get(gx + gy * cols);
+            if (!cell) continue;
+            for (const j of cell) {
+              if (j <= i) continue;
+              const q = points[j];
+              const d = Math.hypot(p.x - q.x, p.y - q.y);
+              if (d < MAX_DIST) {
+                ctx.strokeStyle = `rgba(${p.color},${(1 - d / MAX_DIST) * 0.7})`;
+                ctx.beginPath();
+                ctx.moveTo(p.x, p.y);
+                ctx.lineTo(q.x, q.y);
+                ctx.stroke();
+              }
+            }
+          }
+        }
+        ctx.fillStyle = `rgb(${p.color})`;
+        ctx.fillRect(p.x - 0.8, p.y - 0.8, 1.6, 1.6);
+      });
+
+      requestAnimationFrame(frame);
+    }
+
+    // ---------- 4. Start + custom image upload ----------
+    document.getElementById("file").addEventListener("change", (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const img = new Image();
+      img.onload = () => { drawUserImage(img); buildPoints(); };
+      img.src = URL.createObjectURL(f);
+    });
+
+    drawDefaultLily();
+    buildPoints();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

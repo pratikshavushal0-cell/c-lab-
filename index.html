@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Flower</title>
+  <style>
+    body {
+      margin: 0;
+      height: 100vh;
+      background: radial-gradient(#2c5364, #203a43, #0f2027);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: hidden;
+    }
+
+    .flower {
+      position: relative;
+      width: 200px;
+      height: 200px;
+    }
+
+    .petal {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 70px;
+      height: 110px;
+      margin-left: -35px;
+      margin-top: -110px;
+      background: radial-gradient(circle at 50% 30%, #ff9ac8, #ff2f92);
+      border-radius: 50% 50% 45% 45% / 65% 65% 35% 35%;
+      transform-origin: 50% 100%;
+      opacity: 0;
+      animation: grow 1.6s ease-out forwards;
+      animation-delay: calc(var(--i) * 0.15s);
+      transform: rotate(var(--angle)) scale(1);
+    }
+
+    @keyframes grow {
+      from {
+        transform: scale(0) rotate(var(--angle));
+        opacity: 0;
+      }
+      to {
+        transform: scale(1) rotate(var(--angle));
+        opacity: 0.85;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="flower" id="flower"></div>
+
+  <script>
+    const flower = document.getElementById("flower");
+    const petals = 8;
+
+    for (let i = 0; i < petals; i++) {
+      const petal = document.createElement("div");
+      petal.className = "petal";
+      petal.style.setProperty("--angle", `${(360 / petals) * i}deg`);
+      petal.style.setProperty("--i", i);
+      flower.appendChild(petal);
+    }
+  </script>
+</body>
+</html>
